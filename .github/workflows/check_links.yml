@@ -16,6 +16,15 @@ jobs:
         with:
           persist-credentials: false
 
+      # The tag of the version being released does not exist until the release PR is merged,
+      # so its CHANGELOG compare links return 404. Links of older versions stay checked.
+      - name: Read current version
+        id: version
+        run: |
+          version=$(sed -nE 's/^ThisBuild \/ version +:= "([0-9]+\.[0-9]+\.[0-9]+)(-SNAPSHOT)?".*/\1/p' build.sbt)
+          test -n "$version"
+          echo "regex=${version//./\\.}" >> "$GITHUB_OUTPUT"
+
       - name: Link Checker
         id: lychee
         uses: lycheeverse/lychee-action@82202e5e9c2f4ef1a55a3d02563e1cb6041e5332
@@ -27,6 +36,8 @@ jobs:
             --timeout 30
             --exclude 'https://github.com/MoranaApps/jacoco-method-filter/releases/tag/0.1.0'
             --exclude 'https://github.com/MoranaApps/jacoco-method-filter/compare/0.1.0...v0.1.7'
+            --exclude 'jacoco-method-filter/compare/v${{ steps.version.outputs.regex }}\.\.\.HEAD$'
+            --exclude 'jacoco-method-filter/compare/v[0-9.]+\.\.\.v${{ steps.version.outputs.regex }}$'
             './**/*.md'
           format: markdown
           output: ./lychee-results.md
