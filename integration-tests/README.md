@@ -5,7 +5,8 @@ work end-to-end with the example projects.
 
 ## Prerequisites
 
-- Java 8+ (CI uses 21)
+- JDK 17+ to build the project and run this suite (CI uses 17, 21, 25 and 27).
+  The plugins and the CLI themselves still run on Java 8+; the `java-8-runtime` CI job checks this.
 - sbt (for sbt plugin tests)
 - Maven 3.6+ (for Maven plugin tests)
 
@@ -21,6 +22,12 @@ Skip the local-publish step (if you already published):
 
 ```bash
 ./integration-tests/run-all.sh --skip-publish
+```
+
+Only publish locally, without running tests:
+
+```bash
+./integration-tests/run-all.sh --publish-only
 ```
 
 Run a single test:
@@ -46,7 +53,13 @@ bash integration-tests/test-sbt-init-rules.sh
 | `test-maven-basic.sh` | `examples/maven-basic` (Java) passes tests without and with `-Pcode-coverage` |
 | `test-maven-report-custom.sh` | Maven plugin with custom report settings (formats, title, encoding) verifies only specified formats are generated |
 | `test-maven-scala.sh` | `examples/maven-scala` (Scala) passes tests without and with `-Pcode-coverage` |
+| `test-cli-java-release.sh` | CLI rewrites and verifies classes compiled with `--release 25` and `27` |
+| `test-sbt-java-release.sh` | sbt plugin processes Java classes compiled with `--release 25` and `27` |
+| `test-maven-java-release.sh` | Maven plugin processes classes compiled with `--release 25` and `27` |
 | `test-jacoco-compat.sh` | End-to-end JaCoCo compatibility — generates coverage, rewrites classes, verifies filtering works across JaCoCo versions |
+
+The `test-*-java-release.sh` scripts only compile for releases the current JDK supports: 25 and 27 on
+JDK 27, 25 on JDK 25 and 26. On older JDKs they use the JDK's own release.
 
 ## How It Works
 

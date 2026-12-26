@@ -8,6 +8,7 @@
 # Usage:
 #   ./integration-tests/run-all.sh              # run all tests
 #   ./integration-tests/run-all.sh --skip-publish  # skip local publish step
+#   ./integration-tests/run-all.sh --publish-only  # publish locally, run no tests
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
@@ -22,11 +23,18 @@ else
 fi
 
 SKIP_PUBLISH=false
+PUBLISH_ONLY=false
 for arg in "$@"; do
   case "$arg" in
     --skip-publish) SKIP_PUBLISH=true ;;
+    --publish-only) PUBLISH_ONLY=true ;;
   esac
 done
+
+if [[ "$SKIP_PUBLISH" == true && "$PUBLISH_ONLY" == true ]]; then
+  echo -e "${RED}ERROR${NC}: --skip-publish and --publish-only cannot be combined."
+  exit 1
+fi
 
 # ── 0. Check required tools ────────────────────────────────────────────────
 HAS_SBT=false; HAS_MVN=false
@@ -78,6 +86,11 @@ if [[ "$SKIP_PUBLISH" == false ]]; then
   fi
 
   echo ""
+fi
+
+if [[ "$PUBLISH_ONLY" == true ]]; then
+  echo -e "${GREEN}Published locally; no tests run (--publish-only).${NC}"
+  exit 0
 fi
 
 # ── 2. Discover and run tests ──────────────────────────────────────────────
