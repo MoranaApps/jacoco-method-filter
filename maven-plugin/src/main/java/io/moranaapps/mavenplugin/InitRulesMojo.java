@@ -81,10 +81,10 @@ public class InitRulesMojo extends AbstractMojo {
                            "# Syntax: <class_pattern>#<method_pattern>(<descriptor_pattern>) [FLAGS]\n" +
                            "#\n" +
                            "# Common examples:\n" +
-                           "# *#canEqual(*)       id:case-canequal\n" +
-                           "# *#equals(*)         id:case-equals\n" +
-                           "# *#hashCode(*)       id:case-hashcode\n" +
-                           "# *#toString(*)       id:case-tostring\n" +
+                           "# *#canEqual(Ljava/lang/Object;)Z  id:case-canequal\n" +
+                           "# *.model.*#equals(*)              id:case-equals\n" +
+                           "# *.model.*#hashCode(*)            id:case-hashcode\n" +
+                           "# *.model.*#toString(*)            id:case-tostring\n" +
                            "#\n" +
                            "# Project-specific rules:\n\n";
         

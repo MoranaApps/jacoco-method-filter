@@ -89,8 +89,10 @@ lazy val rewriterCore = (project in file("rewriter-core"))
       val jar  = (Compile / packageBin).value
       val pom  = makePom.value
       val deps = (Runtime / managedClasspath).value.files
+      val repo = (LocalRootProject / baseDirectory).value
       Tests.Setup { () =>
         sys.props("jmf.test.coreJar") = jar.getAbsolutePath
+        sys.props("jmf.test.repoRoot") = repo.getAbsolutePath // RulesTemplateSpec reads the templates
         sys.props("jmf.test.corePom") = pom.getAbsolutePath
         sys.props("jmf.test.runtimeDeps") = deps.map(_.getAbsolutePath).mkString(java.io.File.pathSeparator)
         ()
