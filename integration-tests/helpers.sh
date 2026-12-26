@@ -76,3 +76,33 @@ assert_file_contains() {
   local path="$1" pattern="$2" label="${3:-$1 contains $2}"
   grep -q "$pattern" "$path" || fail "$label — pattern '$pattern' not found in $path"
 }
+
+# ---------------------------------------------------------------------------
+# java_releases
+# Prints the `--release` values the *-java-release tests should compile for:
+# 25 and 27 when the current JDK supports them, otherwise the JDK's own release.
+# ---------------------------------------------------------------------------
+java_releases() {
+  local current release found=""
+  current="$(javac -version 2>&1 | sed -n 's/^javac \([0-9]*\).*/\1/p')"
+  [[ -n "$current" ]] || fail "cannot determine the javac version"
+  for release in 25 27; do
+    if [[ "$release" -le "$current" ]]; then
+      found="$found $release"
+    fi
+  done
+  echo "${found:-$current}"
+}
+
+# ---------------------------------------------------------------------------
+# assert_class_release <class-file> <java-release> <label>
+# The class file major version is the Java release + 44.
+# ---------------------------------------------------------------------------
+assert_class_release() {
+  local path="$1" release="$2" label="$3"
+  assert_file_exists "$path" "$label"
+  local major
+  major="$(od -An -j7 -N1 -tu1 "$path" | tr -d ' ')"
+  [[ "$major" -eq $((release + 44)) ]] || \
+    fail "$label — expected class file major version $((release + 44)), got $major: $path"
+}

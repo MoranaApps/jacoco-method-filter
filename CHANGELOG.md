@@ -6,6 +6,13 @@ This project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Java 25 and 27 class files are supported.** The rewriter failed with
+  `Unsupported class file major version 69` on classes compiled for Java 25 or newer.
+  Updated ASM from 9.7.1 to **9.11.1**.
+  ([#81](https://github.com/MoranaApps/jacoco-method-filter/issues/81))
+
 ## [2.5.0] — 2026-09-01
 
 ### Fixed
