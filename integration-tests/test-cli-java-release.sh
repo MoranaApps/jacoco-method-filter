@@ -3,8 +3,10 @@
 # Test: CLI rewrites and verifies classes compiled with `--release 25` / `27`
 # (issue #81). On older JDKs it uses the JDK's own release instead.
 #
-# Runs the CLI on rewriter-core's own runtime classpath, so the ASM version
-# declared in build.sbt is the one under test.
+# Runs the CLI from the published core JAR, so the ASM version shaded into it is
+# the one under test.
+#
+# Prerequisite: rewriter-core published locally.
 # ---------------------------------------------------------------------------
 source "$(dirname "$0")/helpers.sh"
 
@@ -15,10 +17,7 @@ FIXTURE_DIR="$REPO_ROOT/integration-tests/fixtures/jacoco-compat"
 RULES="$FIXTURE_DIR/jmf-rules.txt"
 CLI_MAIN="io.moranaapps.jacocomethodfilter.CoverageRewriter"
 
-cd "$REPO_ROOT"
-run_cmd "$TEST_NAME — exporting CLI classpath" sbt "export rewriterCore/Runtime/fullClasspath"
-CP="$(grep 'rewriter-core' "$LAST_CMD_LOG" | tail -1)"
-[[ "$CP" == *asm* ]] || fail "$TEST_NAME — could not read the CLI classpath"
+CP="$(published_cli_classpath 2.12)"
 cd "$WORK_DIR"
 
 RELEASES="$(java_releases)"

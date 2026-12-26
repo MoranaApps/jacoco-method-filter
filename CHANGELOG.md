@@ -12,6 +12,11 @@ This project uses [Semantic Versioning](https://semver.org/).
   `Unsupported class file major version 69` on classes compiled for Java 25 or newer.
   Updated ASM from 9.7.1 to **9.11.1**.
   ([#81](https://github.com/MoranaApps/jacoco-method-filter/issues/81))
+- **The published core JAR contains ASM again.** In 2.0.0 – 2.5.0 neither the JAR nor its POM
+  provided ASM, so the CLI failed with `NoClassDefFoundError: org/objectweb/asm/ClassVisitor`
+  when run with only its declared dependencies. ASM is now shaded into the JAR
+  (`jmf.shaded.asm`) for Scala 2.11, 2.12 and 2.13.
+  ([#91](https://github.com/MoranaApps/jacoco-method-filter/issues/91))
 
 ## [2.5.0] — 2026-09-01
 
