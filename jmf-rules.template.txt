@@ -22,45 +22,45 @@
 # See docs/rules-reference.md#global-rule-safety-warning for details.
 
 # Scala case class helpers
-*#canEqual(*)                                           id:case-canequal
-*#equals(*)                                             id:case-equals
-*#apply(*)                                              id:case-apply
-*#unapply(*)                                            id:case-unapply
-*#hashCode(*)                                           id:case-hashcode
-*#copy(*)                                               id:case-copy
+# Exact descriptors: only the signatures the compiler generates match, not other overloads.
+*#canEqual(Ljava/lang/Object;)Z                         id:case-canequal
 # Subsumed by gen-defaults below; kept for clarity. Safe to remove if gen-defaults is enabled.
 *#copy$default$*(*)                                     id:case-copy-defaults
-*#productElement()                                      id:case-prod-element
-*#productArity()                                        id:case-prod-arity
-*#productPrefix()                                       id:case-prod-prefix
-*#productIterator()                                     id:case-prod-iterator
-*#tupled()                                              id:case-tupled
-*#curried()                                             id:case-curried
-*#toString()                                            id:case-tostring
+*#productElement(I)Ljava/lang/Object;                   id:case-prod-element
+*#productArity()I                                       id:case-prod-arity
+*#productPrefix()Ljava/lang/String;                     id:case-prod-prefix
+*#productIterator()Lscala/collection/Iterator;          id:case-prod-iterator
 # Scala 2.13+ case class boilerplate — safe to enable; no-op in 2.11/2.12
-*#productElementName(*)                                 id:case-prod-element-name
-*#productElementNames()                                 id:case-prod-element-names
-# WARNING: may collide with domain methods named `name` — rescue with + include rule if needed
-*#name()                                                id:case-name
-# WARNING: may collide with domain methods named `groups` — rescue with + include rule if needed
-*#groups()                                              id:case-groups
-# WARNING: may collide with domain methods named `optionalAttributes` — rescue with + include rule if needed
-*#optionalAttributes()                                  id:case-optionalAttributes
+*#productElementName(I)Ljava/lang/String;               id:case-prod-element-name
+*#productElementNames()Lscala/collection/Iterator;      id:case-prod-element-names
+# Static forwarders to the companion's FunctionN methods
+*#tupled()Lscala/Function1;  static  id:case-tupled
+*#curried()Lscala/Function1;  static  id:case-curried
+
+# DISABLED — in bytecode these look the same whether generated or hand-written, so a global
+# rule hides real logic. To use one, uncomment it and replace `*.model.*` with a package that
+# holds only case classes. Rescue exceptions with + include rules.
+#*.model.*#equals(*)                                    id:case-equals
+#*.model.*#hashCode(*)                                  id:case-hashcode
+#*.model.*#toString(*)                                  id:case-tostring
+#*.model.*#copy(*)                                      id:case-copy
+#*.model.*#apply(*)                                     id:case-apply
+#*.model.*#unapply(*)                                   id:case-unapply
 
 # Companion objects, constructors, and static definitions
 *$#<init>(*)                                            id:gen-ctor
 *$#<clinit>()                                           id:gen-clinit
 
-# Companion objects and defaults
-*$*#apply(*)                                            id:comp-apply
-*$*#unapply(*)                                          id:comp-unapply
-*$*#toString(*)                                         id:comp-tostring
-*$*#readResolve(*)                                      id:comp-readresolve
+# Companion objects
+# DISABLED — same reason: `*$*` also matches hand-written factories, extractors and nested classes
+#*.model.*$#apply(*)                                    id:comp-apply
+#*.model.*$#unapply(*)                                  id:comp-unapply
+#*.model.*$#toString(*)                                 id:comp-tostring
 
-# Java serialization hook — compiler-generated on the case class itself (not the companion)
-# Body is a single expression returning a serialization proxy; no project logic.
-# WARNING: if a class overrides writeReplace with custom logic, rescue with + include rule.
-*#writeReplace(*)                                       id:case-writereplace
+# Java serialization hooks — generated on serializable objects and companions
+# (readResolve in Scala 2.11/2.12, writeReplace in 2.13). No project logic.
+*$#readResolve()Ljava/lang/Object;  private  id:comp-readresolve
+*$#writeReplace()Ljava/lang/Object;  private  id:comp-writereplace
 
 # anonymous class created by a macro expansion
 *$macro$*#$anonfun$inst$macro$*                         id:macro-inst
@@ -90,22 +90,20 @@
 # delegate to the unboxed static method; no project logic is present.
 *#hashCode$extension(*)                                 id:valclass-hashcode-ext
 *#equals$extension(*)                                   id:valclass-equals-ext
-*#toString$extension(*)                                 id:valclass-tostring-ext
 *#canEqual$extension(*)                                 id:valclass-canequal-ext
 *#productIterator$extension(*)                          id:valclass-proditer-ext
 *#productElement$extension(*)                           id:valclass-prodelem-ext
 *#productArity$extension(*)                             id:valclass-prodarity-ext
 *#productPrefix$extension(*)                            id:valclass-prodprefix-ext
-*#copy$extension(*)                                     id:valclass-copy-ext
 *#copy$default$*$extension(*)                           id:valclass-copydef-ext
+# DISABLED — a value class can define its own toString/copy, and the body ends up here
+#*.model.*#toString$extension(*)                        id:valclass-tostring-ext
+#*.model.*#copy$extension(*)                            id:valclass-copy-ext
 
-# Function1 trait mixin delegates — single-call forwarders to scala.Function1
-# These arise when a class mixes in Function1. Each is a one-liner forwarding to
-# the trait default. Rarely contain project logic.
-# CAUTION: if your code defines andThen/compose with custom logic in a non-Function1
-# class, rescue those methods with + include rules.
-*#andThen(*)                                            id:fn1-andthen
-*#compose(*)                                            id:fn1-compose
+# Function1 delegates — static forwarders on a case class with one parameter
+# `static` keeps hand-written andThen/compose methods in coverage.
+*#andThen(Lscala/Function1;)Lscala/Function1;  static  id:fn1-andthen
+*#compose(Lscala/Function1;)Lscala/Function1;  static  id:fn1-compose
 
 # Default parameter accessors — compiler-generated constant-returning methods
 # The Scala compiler emits a $default$N method for every parameter with a default

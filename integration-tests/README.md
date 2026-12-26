@@ -46,6 +46,7 @@ bash integration-tests/test-sbt-init-rules.sh
 | `test-mvn-verify.sh` | `mvn jacoco-method-filter:verify` shows methods that would be filtered |
 | `test-cli-verify.sh` | CLI `--verify` mode shows methods that would be filtered |
 | `test-cli-verify-unmatched.sh` | CLI `--verify` UNMATCHED RULES report and `--error-on-unmatched` flag |
+| `test-cli-published-classpath.sh` | CLI runs with only the published core JAR and the dependencies in its POM, for Scala 2.11, 2.12 and 2.13 (issue #91) |
 | `test-sbt-basic.sh` | `examples/sbt-basic` passes tests without filtering, then with filtering + report generation |
 | `test-sbt-scala211.sh` | Plugin works on a Scala 2.11 cross-build project (no `NoSuchMethodError`) |
 | `test-sbt-19x.sh` | Plugin loads and `jacocoReportAll` runs on sbt 1.9.x — regression guard for the 3-arg `Command.process` (issue #76) |
@@ -104,7 +105,8 @@ Or to skip the publish step when it's done in a prior step:
 ```yaml
 - name: Publish locally
   run: |
-    sbt "project rewriterCore" publishLocal
+    sbt "project rewriterCore" +publishLocal
+    sbt "project rewriterCore" ++2.12.21 publishM2
     sbt "project sbtPlugin" publishLocal
     cd maven-plugin && mvn -B install -DskipTests
 

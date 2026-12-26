@@ -12,6 +12,19 @@ This project uses [Semantic Versioning](https://semver.org/).
   `Unsupported class file major version 69` on classes compiled for Java 25 or newer.
   Updated ASM from 9.7.1 to **9.11.1**.
   ([#81](https://github.com/MoranaApps/jacoco-method-filter/issues/81))
+- **The published core JAR contains ASM again.** In 2.0.0 – 2.5.0 neither the JAR nor its POM
+  provided ASM, so the CLI failed with `NoClassDefFoundError: org/objectweb/asm/ClassVisitor`
+  when run with only its declared dependencies. ASM is now shaded into the JAR
+  (`jmf.shaded.asm`) for Scala 2.11, 2.12 and 2.13.
+  ([#91](https://github.com/MoranaApps/jacoco-method-filter/issues/91))
+- **The default rules template no longer hides hand-written methods.** Global rules for `equals`,
+  `hashCode`, `toString`, `copy`, `apply` and `unapply` are now commented out, and the ones for
+  `name`, `groups` and `optionalAttributes` are removed. The other case class rules match only
+  compiler-generated signatures.
+  **Existing `jmf-rules.txt` files are not changed.** To get the fix, update the file by hand or
+  regenerate it with `jmfInitRules` / `init-rules`, which overwrites it when forced. Reported
+  coverage can drop, because these methods are counted again.
+  ([#84](https://github.com/MoranaApps/jacoco-method-filter/issues/84))
 
 ## [2.5.0] — 2026-09-01
 

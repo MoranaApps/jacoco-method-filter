@@ -3,124 +3,111 @@ package io.moranaapps.jacocomethodfilter
 import org.scalatest.funsuite.AnyFunSuite
 
 import java.io.File
-import java.net.URLClassLoader
+import java.nio.charset.StandardCharsets.UTF_8
+import java.nio.file.{Files, Path}
+import java.util.jar.JarFile
+import javax.xml.parsers.DocumentBuilderFactory
 import scala.sys.process._
 
 /**
- * Smoke test: verify the CLI can run with the core JAR + scala-library + scopt
- * on the classpath (no standalone ASM jars).
+ * Smoke test: the CLI must run with only the core JAR and the dependencies declared
+ * in its POM (issue #91).
  *
- * This ensures the shaded ASM inside the core JAR is sufficient at runtime.
+ * `build.sbt` builds the JAR and the POM before the tests and passes their paths as
+ * system properties. A missing JAR is a failure, never a skipped test.
  */
 class CliClasspathSmokeSpec extends AnyFunSuite {
 
-  /** Collect classpath entries from both java.class.path and the classloader chain. */
-  private def classpathEntries: Seq[String] = {
-    val fromProperty = System.getProperty("java.class.path", "")
-      .split(File.pathSeparator).filter(_.nonEmpty).toSeq
+  private def prop(name: String): String =
+    sys.props.getOrElse(name, fail(s"System property $name is not set; run this spec with sbt."))
 
-    val fromClassLoader: Seq[String] = {
-      var cl: ClassLoader = getClass.getClassLoader
-      val urls = scala.collection.mutable.ArrayBuffer.empty[String]
-      while (cl != null) {
-        cl match {
-          case ucl: URLClassLoader => urls ++= ucl.getURLs.map { u =>
-            new File(u.toURI).getAbsolutePath
-          }
-          case _ =>
-        }
-        cl = cl.getParent
-      }
-      urls.toSeq
+  private def coreJar: File = new File(prop("jmf.test.coreJar"))
+
+  /** File names (`artifactId-version.jar`) of the dependencies in the published POM. */
+  private def pomDependencies: Seq[String] = {
+    val pom  = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new File(prop("jmf.test.corePom")))
+    val deps = pom.getElementsByTagName("dependency")
+    (0 until deps.getLength).map { i =>
+      val dep = deps.item(i).asInstanceOf[org.w3c.dom.Element]
+      def text(tag: String): String = dep.getElementsByTagName(tag).item(0).getTextContent.trim
+      s"${text("artifactId")}-${text("version")}.jar"
     }
-
-    (fromProperty ++ fromClassLoader).distinct
   }
 
-  /**
-   * Find the core JAR with shaded ASM.
-   * It lives next to the classes directory: target/scala-X.Y/jacoco-method-filter-core_X.Y-VER.jar
-   *
-   * We derive the directory from the classes dir on the classpath, then find the
-   * latest matching jar.
-   */
-  private def coreJar: Option[File] = {
-    val all = classpathEntries
-    // The classes dir is on the test classpath; its parent holds the JAR
-    val classesDir = all.map(new File(_)).find { f =>
-      f.getAbsolutePath.contains("rewriter-core") &&
-        f.getName == "classes" &&
-        !f.getAbsolutePath.contains("test-classes")
+  private def publishedClasspath: String = {
+    val resolved = prop("jmf.test.runtimeDeps").split(File.pathSeparator).toSeq.map(new File(_))
+    val deps = pomDependencies.map { name =>
+      resolved.find(_.getName == name).getOrElse(fail(s"$name is in the POM but was not resolved: $resolved"))
     }
-    val scalaTargetDir = classesDir.map(_.getParentFile).getOrElse {
-      // Fallback: walk up from test-classes
-      val testClasses = all.map(new File(_)).find { f =>
-        f.getAbsolutePath.contains("rewriter-core") && f.getName == "test-classes"
-      }
-      testClasses.map(_.getParentFile).getOrElse(
-        sys.error(s"Cannot locate rewriter-core target dir.\nClasspath:\n${all.mkString("\n")}")
-      )
-    }
-
-    val candidates = Option(scalaTargetDir.listFiles())
-      .getOrElse(Array.empty)
-      .filter { f =>
-        f.getName.startsWith("jacoco-method-filter-core") &&
-          f.getName.endsWith(".jar") &&
-          !f.getName.contains("-sources") &&
-          !f.getName.contains("-javadoc") &&
-          !f.getName.contains("-assembly")
-      }
-      // Only accept jars that actually contain shaded ASM
-      .filter { f =>
-        val jar = new java.util.jar.JarFile(f)
-        try jar.getEntry("jmf/shaded/asm/ClassVisitor.class") != null
-        finally jar.close()
-      }
-      .sortBy(_.lastModified())
-      .reverse
-
-    candidates.headOption
+    (coreJar +: deps).map(_.getAbsolutePath).mkString(File.pathSeparator)
   }
 
-  /**
-   * Build a minimal classpath: core JAR + scala-library + scopt + ASM.
-   * No standalone ASM jars allowed (they should be shaded inside the core JAR).
-   */
-  private def minimalClasspath: String = {
-    val all = classpathEntries
-    val runtimeDeps = all.filter { entry =>
-      val name = new File(entry).getName
-      name.startsWith("scala-library") || name.startsWith("scopt")
-    }
-    val jar = coreJar.getOrElse { return "" } // caller uses assume() to skip
-    val keep = jar.getAbsolutePath +: runtimeDeps
-
-    // Sanity: no standalone ASM
-    assert(
-      !keep.exists(e => new File(e).getName.matches("asm(-\\w+)?-.*\\.jar")),
-      s"Minimal classpath should not contain a standalone ASM jar, but got:\n${keep.mkString("\n")}"
-    )
-    assert(keep.nonEmpty,
-      s"Minimal classpath is empty.\nAll classpath entries:\n${all.mkString("\n")}")
-    keep.mkString(File.pathSeparator)
+  private def runCli(args: String*): (Int, String) = {
+    val java   = Seq(sys.props("java.home"), "bin", "java").mkString(File.separator)
+    val output = new StringBuffer
+    val log    = ProcessLogger { line => output.append(line).append("\n"); () }
+    val exit   = Process(
+      Seq(java, "-cp", publishedClasspath, "io.moranaapps.jacocomethodfilter.CoverageRewriter") ++ args
+    ).!(log)
+    (exit, output.toString)
   }
 
-  test("CLI prints usage and exits 2 with no args (no standalone ASM on classpath)") {
-    assume(coreJar.isDefined,
-      "Core JAR not found — run `sbt rewriterCore/package` first. Skipping smoke test.")
-    val java = sys.props.getOrElse("java.home", "/usr") + File.separator + "bin" + File.separator + "java"
-    val cp   = minimalClasspath
+  /** A directory with one real class file, and a rules file that matches all its methods. */
+  private def withInput(body: (Path, Path, Path) => Unit): Unit = {
+    val root  = Files.createTempDirectory("jmf-smoke")
+    val entry = "io/moranaapps/jacocomethodfilter/Glob.class"
+    try {
+      val in     = root.resolve("in")
+      val target = in.resolve(entry)
+      Files.createDirectories(target.getParent)
+      val stream = getClass.getClassLoader.getResourceAsStream(entry)
+      try Files.copy(stream, target) finally stream.close()
+      val rules = root.resolve("rules.txt")
+      Files.write(rules, "*#*(*) id:all\n".getBytes(UTF_8))
+      body(in, root.resolve("out"), rules)
+    } finally deleteRecursively(root.toFile)
+  }
 
-    val stdout = new StringBuilder
-    val stderr = new StringBuilder
-    val exitCode = Process(
-      Seq(java, "-cp", cp, "io.moranaapps.jacocomethodfilter.CoverageRewriter")
-    ).!(ProcessLogger(stdout.append(_).append("\n"), stderr.append(_).append("\n")))
+  private def deleteRecursively(f: File): Unit = {
+    Option(f.listFiles()).foreach(_.foreach(deleteRecursively))
+    f.delete()
+    ()
+  }
 
-    // scopt prints usage to stderr and CoverageRewriter calls sys.exit(2) for bad args
-    assert(exitCode === 2, s"Expected exit code 2 but got $exitCode.\nstdout: $stdout\nstderr: $stderr")
-    val combined = stdout.toString + stderr.toString
-    assert(combined.contains("--in") || combined.contains("Usage"), s"Expected usage output but got:\n$combined")
+  test("published POM declares only scala-library and scopt") {
+    val names = pomDependencies.map(_.takeWhile(c => c != '-' && c != '_')).sorted
+    assert(names === Seq("scala", "scopt"), s"POM dependencies: $pomDependencies")
+  }
+
+  test("core JAR contains ASM only in its shaded package") {
+    val jar = new JarFile(coreJar)
+    try {
+      assert(jar.getEntry("jmf/shaded/asm/ClassVisitor.class") != null, s"no shaded ASM in $coreJar")
+      assert(jar.getEntry("org/objectweb/asm/ClassVisitor.class") == null, s"unshaded ASM in $coreJar")
+    } finally jar.close()
+  }
+
+  test("CLI prints usage and exits 2 with no args") {
+    val (exit, output) = runCli()
+    assert(exit === 2, output)
+    assert(output.contains("--in") || output.contains("Usage"), output)
+  }
+
+  // The usage test does not load ASM classes, so rewrite and verify must run as well.
+  test("CLI rewrites a class") {
+    withInput { (in, out, rules) =>
+      val (exit, output) = runCli("--in", in.toString, "--out", out.toString, "--local-rules", rules.toString)
+      assert(exit === 0, output)
+      val rewritten = out.resolve("io/moranaapps/jacocomethodfilter/Glob.class")
+      assert(new String(Files.readAllBytes(rewritten), "ISO-8859-1").contains("CoverageGenerated"), output)
+    }
+  }
+
+  test("CLI verifies a class") {
+    withInput { (in, _, rules) =>
+      val (exit, output) = runCli("--verify", "--in", in.toString, "--local-rules", rules.toString)
+      assert(exit === 0, output)
+      assert(output.contains("Glob"), output)
+    }
   }
 }

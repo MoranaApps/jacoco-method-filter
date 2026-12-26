@@ -98,6 +98,7 @@ Notes:
 - The workflow cross-publishes **Scala 2.11 / 2.12 / 2.13** under **JDK 17**.
 - The core library is published as a **fat JAR** with ASM shaded (relocated to `jmf.shaded.asm`).
   The published POM declares exactly 2 runtime dependencies: `scala-library` and `scopt`.
+  `CliClasspathSmokeSpec` and `integration-tests/test-cli-published-classpath.sh` check this.
 - The **Maven plugin** is built and deployed via `mvn deploy` using the
   `central-publishing-maven-plugin` in the same workflow.
 - `release_draft.yml` validates tags against branch `master`.

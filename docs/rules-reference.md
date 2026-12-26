@@ -31,7 +31,7 @@ Full syntax reference, authoring guide, and diagnostic workflows for jacoco-meth
 4. Use `--verify` mode to confirm rules match what you expect before committing.
 5. Add `--strict` to your CI build command (CLI) to fail fast when rules are missing `id:` labels.
    (The sbt and Maven plugins do not yet expose `--strict` as a configuration key.)
-6. **Prefer include rules over commenting out globals.** When a broad global accidentally matches
+6. **Prefer include rules over commenting out globals.** When an active global accidentally matches
    a method with real logic, keep the global active and add a `+` include rule to rescue that
    specific method. Commenting out the global loses filtering for *all* other matching methods.
    See [Exclude and Include Rules](#exclude-and-include-rules).
@@ -367,10 +367,10 @@ Prefix a rule with `+` to mark it as an inclusion:
 
 ```text
 # Exclude all companion object apply methods
-*$#apply(*)  id:comp-apply
+*.model.*$#apply(*)  id:comp-apply
 
 # But keep this one — it has custom business logic
-+com.example.Config$#apply(*)  id:keep-config-apply
++com.example.model.Config$#apply(*)  id:keep-config-apply
 ```
 
 **Resolution logic:**
@@ -390,12 +390,12 @@ include rule is surgical: it rescues exactly the method that needs coverage whil
 other matches filtered.
 
 ```text
-# BAD: commenting out the global loses filtering for ALL copy methods everywhere
-#*#copy(*)   id:case-copy
+# BAD: commenting out the global loses filtering for ALL canEqual methods everywhere
+#*#canEqual(Ljava/lang/Object;)Z   id:case-canequal
 
 # GOOD: keep the global, rescue the one method that has real logic
-*#copy(*)    id:case-copy
-+com.example.MutableRecord#copy(*)   id:keep-mutablerecord-copy
+*#canEqual(Ljava/lang/Object;)Z    id:case-canequal
++com.example.Money#canEqual(*)     id:keep-money-canequal
 ```
 
 The `+` rule also serves as explicit documentation: a future reader sees that this method was
@@ -406,7 +406,8 @@ reviewed and confirmed to contain real logic.
 - The rule causes widespread false positives across many unrelated classes (writing dozens of
   include rules would be noisier than disabling the global).
 - The rule pattern is fundamentally wrong for this project (e.g., a naming collision on a domain
-  term used everywhere).
+  term used everywhere). This is why the template ships `equals`, `toString`, `apply` and similar
+  rules disabled; see [Global Rule Safety Warning](#global-rule-safety-warning).
 - You are still evaluating a candidate global and have not yet committed to enabling it.
 
 ---
@@ -472,8 +473,8 @@ When using global and local rules:
 
 This lets you:
 
-- Define broad exclusions globally (e.g., `*#copy(*)`)
-- Override selectively in local rules (e.g., `+com.example.Config$#copy(*)`)
+- Define exclusions globally (e.g., `*.model.*#copy(*)`)
+- Override selectively in local rules (e.g., `+com.example.model.Config#copy(*)`)
 
 ---
 
@@ -648,42 +649,52 @@ Before committing any new JMF rule:
 
 ## Global Rule Safety Warning
 
-Global rules match **ALL classes in ALL packages**. Some rules in the template are intentionally
-broad. Before committing, use `--verify` to check what they match, then add `+` include rules to
-rescue any methods with real logic — rather than commenting the global out entirely.
+Global rules match **ALL classes in ALL packages**. The template keeps a global rule active only
+when it can recognize compiler-generated methods. Before committing, use `--verify` to check what
+they match, then add `+` include rules to rescue any methods with real logic — rather than
+commenting the global out entirely.
 See [Exclude and Include Rules](#exclude-and-include-rules) for the recommended strategy.
 
-**`*#apply(*)  id:case-apply`**
+### `equals`, `hashCode`, `toString`, `copy`, `apply`, `unapply` (disabled in template)
 
-Companion `apply` methods often contain validation or factory logic. Shipped commented-out as a
-conservative default — but the recommended approach is to enable it and rescue false positives
-with `+` include rules rather than leaving it off entirely.
+The compiler generates these for case classes, but in bytecode they look the same as hand-written
+ones. A rule sees only the class name, method name, descriptor and access flags, so it cannot tell
+them apart. Shipped commented out, including the companion rules (`comp-*`) and the value class
+rules for `toString$extension` and `copy$extension`.
 
-Enable the rule, run `--verify`, then rescue false positives:
-
-```text
-*#apply(*)           id:case-apply
-+*Config$#apply(*)   id:keep-config-apply    # has validation logic
-+*Factory$#apply(*)  id:keep-factory-apply   # has branching
-```
-
-**`*#writeReplace(*)  id:case-writereplace`**
-
-Emitted by the Scala compiler on case classes to support Java serialization. The body is a
-single-expression proxy construction — no project logic. Safe to filter globally.
-If a class overrides `writeReplace` with real logic, rescue it:
+To filter them, enable the rule for a package that holds only case classes, run `--verify`, and
+rescue exceptions:
 
 ```text
-+com.example.CustomSerializable#writeReplace(*)  id:keep-writereplace
+*.model.*#equals(*)               id:case-equals
+*.model.*$#apply(*)               id:comp-apply
++*.model.Config$#apply(*)         id:keep-config-apply    # has validation logic
 ```
 
-**`*#name()`, `*#groups()`, `*#optionalAttributes()`**
+### Case class rules that stay active
 
-Added for compiler-generated Scala patterns (e.g., Regex group names, case class fields) but will
-also match domain methods with those names. Run `--verify` to check collisions; rescue with `+`
-include rules for any that contain real logic.
+These match only the exact signature the compiler generates, or a name it reserves:
 
-**`*#*$lzycompute(*)`** (disabled in template)
+| Methods | How the rule is narrowed |
+|---------|--------------------------|
+| `canEqual`, `productArity`, `productElement`, `productPrefix`, `productIterator`, `productElementName(s)` | exact descriptor |
+| `tupled`, `curried`, `andThen`, `compose` | exact descriptor and `static` (forwarders to the companion) |
+| `readResolve`, `writeReplace` | exact descriptor, `private`, and only on objects (`*$`) |
+| `*$default$*` | compiler-reserved name |
+
+A hand-written method with the same signature still matches, for example `canEqual(Any)` in a plain
+class with custom equality. Rescue it if it has real logic:
+
+```text
++com.example.Money#canEqual(*)  id:keep-money-canequal
+```
+
+### `name`, `groups`, `optionalAttributes` (removed from template)
+
+These are ordinary domain names, so the rules mostly hid hand-written methods. If your project has
+generated methods with these names, add a rule for the specific class.
+
+### `*#*$lzycompute(*)` (disabled in template)
 
 The `$lzycompute` method body IS the lazy val initializer — filtering it hides whatever the lazy
 val computes. Shipped disabled. Recommended approach: enable selectively per class or enable

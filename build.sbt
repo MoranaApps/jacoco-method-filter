@@ -40,13 +40,26 @@ lazy val rewriterCore = (project in file("rewriter-core"))
     Compile / mainClass := Some("io.moranaapps.jacocomethodfilter.CoverageRewriter"),
 
     libraryDependencies ++= Seq(
-      "org.ow2.asm"            %  "asm"                      % "9.11.1",
-      "org.ow2.asm"            %  "asm-commons"              % "9.11.1",
+      // Provided: ASM is shaded into the published JAR, so consumers must not resolve it
+      "org.ow2.asm"            %  "asm"                      % "9.11.1" % Provided,
+      "org.ow2.asm"            %  "asm-commons"              % "9.11.1" % Provided,
       "com.github.scopt"       %% "scopt"                    % "3.7.1",
       "org.scalatest"          %% "scalatest"                % "3.1.4" % Test
     ),
 
-    // Shade/relocate ASM dependencies to avoid classpath conflicts (e.g. ASM version clash with JaCoCo)
+    // `sbt run` uses the unshaded classes, so it needs the Provided ASM as well
+    Compile / run := Defaults.runTask(
+      Compile / fullClasspath, Compile / run / mainClass, Compile / run / runner
+    ).evaluated,
+
+    // Publish the assembly (own classes + shaded ASM) as the main JAR
+    Compile / packageBin := assembly.value,
+    assembly / assemblyOutputPath := (Compile / packageBin / artifactPath).value,
+    assembly / fullClasspath := (Compile / fullClasspath).value,
+    // Do not bundle what consumers resolve through the POM (scala-library, scopt)
+    assembly / assemblyExcludedJars := (Runtime / managedClasspath).value,
+
+    // Relocate ASM to avoid classpath conflicts (e.g. ASM version clash with JaCoCo)
     assembly / assemblyShadeRules := Seq(
       ShadeRule.rename("org.objectweb.asm.**" -> "jmf.shaded.asm.@1").inAll
     ),
@@ -58,23 +71,32 @@ lazy val rewriterCore = (project in file("rewriter-core"))
       case x                             => sbtassembly.MergeStrategy.first
     },
 
-    // Strip ASM dependencies from the published POM (they're shaded/bundled into the JAR)
+    // Keep only the dependencies consumers need: drop Provided (shaded ASM) and Test ones
     pomPostProcess := { (node: scala.xml.Node) =>
       import scala.xml._
       import scala.xml.transform._
       new RuleTransformer(new RewriteRule {
         override def transform(n: Node): Seq[Node] = n match {
-          case e: Elem if e.label == "dependencies" =>
-            // Keep scala-library and scopt, remove ASM
-            val filtered = e.child.filter { dep =>
-              val artifactId = (dep \ "artifactId").text
-              artifactId.startsWith("scala-library") || artifactId.startsWith("scopt_")
-            }
-            if (filtered.isEmpty) NodeSeq.Empty
-            else Elem(e.prefix, e.label, e.attributes, e.scope, e.minimizeEmpty, filtered: _*)
+          case e: Elem if e.label == "dependency" && Set("provided", "test")((e \ "scope").text) =>
+            NodeSeq.Empty
           case other => other
         }
       }).transform(node).head
+    },
+
+    // CliClasspathSmokeSpec runs the CLI from the JAR and POM that would be published
+    Test / testOptions += {
+      val jar  = (Compile / packageBin).value
+      val pom  = makePom.value
+      val deps = (Runtime / managedClasspath).value.files
+      val repo = (LocalRootProject / baseDirectory).value
+      Tests.Setup { () =>
+        sys.props("jmf.test.coreJar") = jar.getAbsolutePath
+        sys.props("jmf.test.repoRoot") = repo.getAbsolutePath // RulesTemplateSpec reads the templates
+        sys.props("jmf.test.corePom") = pom.getAbsolutePath
+        sys.props("jmf.test.runtimeDeps") = deps.map(_.getAbsolutePath).mkString(java.io.File.pathSeparator)
+        ()
+      }
     },
 
     Compile / doc / scalacOptions ++= Seq("-no-link-warnings")

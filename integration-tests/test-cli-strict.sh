@@ -23,43 +23,12 @@ cp -R "$REPO_ROOT/examples/sbt-basic/src"               "$WORK_DIR/project/src"
 cd "$WORK_DIR/project"
 
 run_cmd "$TEST_NAME — compiling project" sbt compile
-run_cmd "$TEST_NAME — exporting classpath" sbt "export runtime:dependencyClasspath"
 
 assert_dir_not_empty "target/scala-2.12/classes" \
   "$TEST_NAME — compiled classes exist"
 
-# ── Locate JARs ────────────────────────────────────────────────────────────
-CORE_JAR=$(
-  find ~/.ivy2/local/io.github.moranaapps/jacoco-method-filter-core_2.12 \
-    -name "jacoco-method-filter-core_2.12.jar" 2>/dev/null | \
-  while IFS= read -r f; do
-    timestamp=$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null)
-    printf '%s\t%s\n' "$timestamp" "$f"
-  done | sort -rn | head -1 | cut -f2- || true
-)
-
-SCALA_LIB=$(find ~/.cache/coursier ~/Library/Caches/Coursier -name "scala-library-2.12*.jar" 2>/dev/null | head -1 || true)
-ASM_JAR=$(find ~/.cache/coursier ~/Library/Caches/Coursier -name "asm-9.*.jar" 2>/dev/null | sort -V | tail -1 || true)
-ASM_COMMONS_JAR=$(find ~/.cache/coursier ~/Library/Caches/Coursier -name "asm-commons-9.*.jar" 2>/dev/null | sort -V | tail -1 || true)
-SCOPT_JAR=$(find ~/.cache/coursier ~/Library/Caches/Coursier -name "scopt_2.12-*.jar"        2>/dev/null | head -1 || true)
-
-if [[ -z "$CORE_JAR" || ! -f "$CORE_JAR" ]]; then
-  fail "$TEST_NAME — core JAR not found in ~/.ivy2/local (run 'sbt publishLocal' first)"
-fi
-if [[ -z "$SCALA_LIB" || ! -f "$SCALA_LIB" ]]; then
-  fail "$TEST_NAME — Scala library not found in Coursier cache"
-fi
-if [[ -z "$ASM_JAR" || ! -f "$ASM_JAR" ]]; then
-  fail "$TEST_NAME — ASM JAR not found in Coursier cache"
-fi
-if [[ -z "$SCOPT_JAR" || ! -f "$SCOPT_JAR" ]]; then
-  fail "$TEST_NAME — scopt JAR not found in Coursier cache"
-fi
-
-CP="$CORE_JAR:$SCALA_LIB:$ASM_JAR:$SCOPT_JAR"
-if [[ -n "$ASM_COMMONS_JAR" && -f "$ASM_COMMONS_JAR" ]]; then
-  CP="$CP:$ASM_COMMONS_JAR"
-fi
+# ── Build CLI classpath: published core JAR + the dependencies in its POM ────
+CP="$(published_cli_classpath 2.12)"
 
 # ── Helper: run CLI verify with a given rules file (does not fail on non-zero) ──
 run_verify() {

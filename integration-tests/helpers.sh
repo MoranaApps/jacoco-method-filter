@@ -106,3 +106,35 @@ assert_class_release() {
   [[ "$major" -eq $((release + 44)) ]] || \
     fail "$label — expected class file major version $((release + 44)), got $major: $path"
 }
+
+# ---------------------------------------------------------------------------
+# published_cli_classpath <scala-binary-version>
+# Prints the classpath a consumer of the locally published core gets: the core
+# JAR plus exactly the dependencies declared in its POM. Never add JARs here by
+# hand: that would hide a missing dependency (issue #91).
+# ---------------------------------------------------------------------------
+published_cli_classpath() {
+  local scala="$1" version dir jar pom cp group artifact dep_version path
+  version="$(sed -n 's/^ThisBuild \/ version .*"\(.*\)".*/\1/p' "$REPO_ROOT/build.sbt")"
+  dir="$HOME/.ivy2/local/io.github.moranaapps/jacoco-method-filter-core_$scala/$version"
+  jar="$dir/jars/jacoco-method-filter-core_$scala.jar"
+  pom="$dir/poms/jacoco-method-filter-core_$scala.pom"
+  # The result is captured by $(...), so failures must go to stderr.
+  [[ -f "$jar" && -f "$pom" ]] || \
+    fail "core $version for Scala $scala not found in ~/.ivy2/local (run 'sbt +publishLocal' first)" >&2
+
+  cp="$jar"
+  while IFS=: read -r group artifact dep_version; do
+    path="$(find -H ~/.cache/coursier ~/Library/Caches/Coursier \
+      -path "*/${group//.//}/$artifact/$dep_version/$artifact-$dep_version.jar" 2>/dev/null | head -1 || true)"
+    [[ -n "$path" ]] || fail "$group:$artifact:$dep_version not found in the Coursier cache" >&2
+    cp="$cp:$path"
+  done < <(awk -F'[<>]' '
+    /<dependency>/   { in_dep = 1; g = a = v = "" }
+    in_dep && /<groupId>/    { g = $3 }
+    in_dep && /<artifactId>/ { a = $3 }
+    in_dep && /<version>/    { v = $3 }
+    /<\/dependency>/ { in_dep = 0; print g ":" a ":" v }
+  ' "$pom")
+  echo "$cp"
+}
