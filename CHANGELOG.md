@@ -6,6 +6,8 @@ This project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.5.1] — 2026-12-26
+
 ### Fixed
 
 - **Java 25 and 27 class files are supported.** The rewriter failed with
@@ -174,7 +176,8 @@ This project uses [Semantic Versioning](https://semver.org/).
 - Rule syntax: `<class>#<method>(<descriptor>)` with glob patterns.
 - `@CoverageGenerated` annotation injection.
 
-[Unreleased]: https://github.com/MoranaApps/jacoco-method-filter/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/MoranaApps/jacoco-method-filter/compare/v2.5.1...HEAD
+[2.5.1]: https://github.com/MoranaApps/jacoco-method-filter/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/MoranaApps/jacoco-method-filter/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/MoranaApps/jacoco-method-filter/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/MoranaApps/jacoco-method-filter/compare/v2.2.0...v2.3.0
