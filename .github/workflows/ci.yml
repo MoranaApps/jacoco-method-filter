@@ -92,6 +92,45 @@ jobs:
         # sbt plugin path: publishLocal → init-rules / verify / basic (compile+rewrite+test+report)
         run: ./integration-tests/run-all.sh
 
+  # Users may still run the CLI and the plugins on Java 8, while building this
+  # project needs JDK 17+. So: publish on JDK 17, then use the artifacts on Java 8.
+  java-8-runtime:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up JDK 17 (build)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: coursier/cache-action@v6
+      - name: Install sbt (sbt-extras)
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/dwijnand/sbt-extras/master/sbt -o sbt
+          chmod +x sbt
+          sudo mv sbt /usr/local/bin/
+      - name: Install Maven
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y maven
+      - name: Publish locally
+        run: ./integration-tests/run-all.sh --publish-only
+      - name: Set up JDK 8 (runtime)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 8
+      - name: Check that Java 8 is active
+        run: java -version 2>&1 | grep 'version "1\.8\.'
+      - name: CLI on Java 8
+        run: bash integration-tests/test-cli-verify.sh
+      - name: Maven plugin on Java 8
+        run: bash integration-tests/test-maven-basic.sh
+      - name: sbt plugin on Java 8
+        run: bash integration-tests/test-sbt-basic.sh
+
   jacoco-compat:
     needs: [build, jacoco-versions]
     runs-on: ubuntu-latest

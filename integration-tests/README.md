@@ -5,7 +5,8 @@ work end-to-end with the example projects.
 
 ## Prerequisites
 
-- JDK 17+ (CI runs the suite on 17, 21, 25 and 27)
+- JDK 17+ to build the project and run this suite (CI uses 17, 21, 25 and 27).
+  The plugins and the CLI themselves still run on Java 8+; the `java-8-runtime` CI job checks this.
 - sbt (for sbt plugin tests)
 - Maven 3.6+ (for Maven plugin tests)
 
@@ -21,6 +22,12 @@ Skip the local-publish step (if you already published):
 
 ```bash
 ./integration-tests/run-all.sh --skip-publish
+```
+
+Only publish locally, without running tests:
+
+```bash
+./integration-tests/run-all.sh --publish-only
 ```
 
 Run a single test:
